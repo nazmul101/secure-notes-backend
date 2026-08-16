@@ -64,7 +64,7 @@ interface UserPostsResult {
   meta: PaginationMeta;
 }
 
-interface UserAggregateResult {
+interface UserPostsAggregateResult {
   _id: mongoose.Types.ObjectId;
   name: string;
   email: string;
@@ -79,7 +79,7 @@ export async function getPostsForUser(userId: string, { page, limit, skip }: Pag
     throw new ValidationError('Invalid user id');
   }
 
-  const [result] = await User.aggregate<UserAggregateResult>([
+  const [result] = await User.aggregate<UserPostsAggregateResult>([
     { $match: { _id: new mongoose.Types.ObjectId(userId) } },
     {
       $lookup: {

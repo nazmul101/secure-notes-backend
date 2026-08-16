@@ -16,5 +16,6 @@ const noteSchema = new Schema<INote>(
 );
 
 noteSchema.index({ ownerId: 1, _id: -1 });
+noteSchema.index({ title: 'text', content: 'text' });
 
 export default mongoose.model<INote>('Note', noteSchema);

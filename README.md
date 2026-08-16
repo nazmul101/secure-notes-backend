@@ -45,7 +45,7 @@ Once you have one admin, further admins can be created via `POST /api/admin/user
 | POST | `/api/auth/register` | none | creates a `user`-role account |
 | POST | `/api/auth/login` | none | returns `{ token, user }` |
 | GET | `/api/users/me` | any logged-in user | |
-| GET | `/api/users/:id/posts` | any logged-in user | aggregation, paginated |
+| GET | `/api/users/:id/posts` | any logged-in user | aggregation (`$lookup`), paginated |
 | GET | `/api/notes` | any logged-in user | own notes only, paginated |
 | POST | `/api/notes` | any logged-in user | |
 | GET/PATCH/DELETE | `/api/notes/:id` | owner only | |
@@ -53,7 +53,9 @@ Once you have one admin, further admins can be created via `POST /api/admin/user
 | POST | `/api/posts` | any logged-in user | |
 | GET/POST | `/api/admin/users` | admin | paginated |
 | PATCH/DELETE | `/api/admin/users/:id` | admin | |
-| GET | `/api/admin/notes` | admin | all users' notes, paginated |
+| GET | `/api/admin/users/:id/notes` | admin | paginated |
+| GET | `/api/admin/notes` | admin | all users' notes, paginated, optional `?q=` full-text search |
+| PATCH/DELETE | `/api/admin/notes/:id` | admin | edit/delete any user's note |
 | GET | `/api/admin/users/by-interest` | admin | aggregation, paginated |
 | GET | `/health` | none | |
 
@@ -62,10 +64,11 @@ All list endpoints accept `page` (default 1) and `limit` (default 10, capped at 
 ## Indexing rationale
 
 - `User.email` — unique index, since login/register look users up by email and email must be unique.
-- `User.interests` — supports the `$unwind`/`$group` aggregation behind `by-interest` and any interest-based lookup.
-- `Note.{ownerId, _id}` (compound, `_id` descending) — every notes list query filters by `ownerId` and sorts newest-first by `_id`; this index serves both in one pass without a separate sort step.
-- `Post.authorId` — supports `GET /api/users/:id/posts`'s `$lookup` join and any author-scoped query.
+- `Note.{ownerId, _id}` (compound, `_id` descending) — every own-notes list query filters by `ownerId` and sorts newest-first by `_id`, served in one pass without a separate sort step. Also backs the plain filtered query behind `GET /api/admin/users/:id/notes` (same `ownerId` filter, no aggregation needed for a single-collection lookup).
+- `Note.{title, content}` (text index) — backs the `?q=` full-text search on `GET /api/admin/notes`; without it, a substring search would require a full collection scan (MongoDB can't use a plain B-tree index for unanchored text matching).
+- `Post.authorId` — supports `GET /api/users/:id/posts`'s `$lookup` join (joining `User._id` → `Post.authorId`) and any future author-scoped query.
 - No manual `_id` index (MongoDB creates it automatically). No `createdAt` index — generic paginated admin lists intentionally sort by `_id` instead, which is already indexed as part of the compound/default indexes above.
+- **Deliberately no index on `User.interests`.** The `by-interest` aggregation (`$unwind` + `$group`, no `$match`) visits every user document regardless of any index — grouping requires a full pass either way. A previous version of this schema had `userSchema.index({interests:1})`; live `$indexStats` on the deployed cluster showed 0 real operations against it after real traffic, and `explain()` on the aggregation showed `totalKeysExamined: 0` — confirming it was never used and was pure write-side overhead. Removed.
 
 ## API examples
 

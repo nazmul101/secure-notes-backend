@@ -19,7 +19,7 @@ Each module owns exactly one entity's model. Other modules import that model dir
 | `users` | `User` | register, login, `GET /users/me`, `GET /users/:id/posts` (aggregation, imports `Post` model) |
 | `notes` | `Note` | notes CRUD, ownership-scoped to the logged-in user |
 | `posts` | `Post` | public posts list + create |
-| `admin` | *(none — imports `User`, `Note`)* | admin user management, all-notes view, `users/by-interest` aggregation |
+| `admin` | *(none — imports `User`, `Note`)* | admin user management, all-notes view + search + edit/delete, `GET /users/:id/notes`, `users/by-interest` aggregation |
 
 ## Folder contracts (per module)
 

@@ -5,7 +5,7 @@ import User from '../../users/model';
 import { toPublicUser } from '../../users/services';
 import { PublicUser } from '../../users/interfaces';
 import Note from '../../notes/model';
-import { PublicNote } from '../../notes/interfaces';
+import { PublicNote, UpdateNoteInput } from '../../notes/interfaces';
 import { buildMeta } from '../../../utils';
 import { PaginationQuery, PaginationMeta } from '../../../interfaces/pagination';
 import { AdminCreateUserInput, AdminUpdateUserInput, InterestGroup } from '../interfaces';
@@ -73,14 +73,66 @@ export async function deleteUser(userId: string): Promise<void> {
   await user.deleteOne();
 }
 
-export async function listAllNotes({
-  page,
-  limit,
-  skip,
-}: PaginationQuery): Promise<{ notes: PublicNote[]; meta: PaginationMeta }> {
+export async function listAllNotes(
+  { page, limit, skip }: PaginationQuery,
+  q?: string
+): Promise<{ notes: PublicNote[]; meta: PaginationMeta }> {
+  const filter = q ? { $text: { $search: q } } : {};
   const [items, total] = await Promise.all([
-    Note.find({}).sort({ _id: -1 }).skip(skip).limit(limit),
-    Note.countDocuments({}),
+    Note.find(filter).sort({ _id: -1 }).skip(skip).limit(limit),
+    Note.countDocuments(filter),
+  ]);
+
+  return {
+    notes: items.map((n) => ({
+      id: String(n._id),
+      title: n.title,
+      content: n.content,
+      ownerId: String(n.ownerId),
+    })),
+    meta: buildMeta({ page, limit, total }),
+  };
+}
+
+export async function updateAnyNote(noteId: string, updates: UpdateNoteInput): Promise<PublicNote> {
+  if (!mongoose.isValidObjectId(noteId)) {
+    throw new ValidationError('Invalid note id');
+  }
+
+  const note = await Note.findById(noteId);
+  if (!note) {
+    throw new NotFoundError('Note not found');
+  }
+
+  Object.assign(note, updates);
+  await note.save();
+  return { id: String(note._id), title: note.title, content: note.content, ownerId: String(note.ownerId) };
+}
+
+export async function deleteAnyNote(noteId: string): Promise<void> {
+  if (!mongoose.isValidObjectId(noteId)) {
+    throw new ValidationError('Invalid note id');
+  }
+
+  const note = await Note.findById(noteId);
+  if (!note) {
+    throw new NotFoundError('Note not found');
+  }
+
+  await note.deleteOne();
+}
+
+export async function getNotesForUser(
+  userId: string,
+  { page, limit, skip }: PaginationQuery
+): Promise<{ notes: PublicNote[]; meta: PaginationMeta }> {
+  if (!mongoose.isValidObjectId(userId)) {
+    throw new ValidationError('Invalid user id');
+  }
+
+  const [items, total] = await Promise.all([
+    Note.find({ ownerId: userId }).sort({ _id: -1 }).skip(skip).limit(limit),
+    Note.countDocuments({ ownerId: userId }),
   ]);
 
   return {

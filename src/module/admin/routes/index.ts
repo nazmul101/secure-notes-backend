@@ -2,12 +2,16 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { authenticate, authorize } from '../../../middleware';
 import { parsePagination } from '../../../utils';
 import { validateCreateUser, validateUpdateUser } from '../validators';
+import { validateUpdateNote } from '../../notes/validators';
 import {
   listUsers,
   createUser,
   updateUser,
   deleteUser,
   listAllNotes,
+  updateAnyNote,
+  deleteAnyNote,
+  getNotesForUser,
   usersByInterest,
 } from '../services';
 
@@ -54,11 +58,41 @@ router.delete('/users/:id', async (req: Request, res: Response, next: NextFuncti
   }
 });
 
+router.get('/users/:id/notes', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const pagination = parsePagination(req.query);
+    const result = await getNotesForUser(req.params.id, pagination);
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/notes', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const pagination = parsePagination(req.query);
-    const result = await listAllNotes(pagination);
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : undefined;
+    const result = await listAllNotes(pagination, q || undefined);
     res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/notes/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const updates = validateUpdateNote(req.body);
+    const note = await updateAnyNote(req.params.id, updates);
+    res.status(200).json({ note });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/notes/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await deleteAnyNote(req.params.id);
+    res.status(204).send();
   } catch (err) {
     next(err);
   }
